@@ -1,0 +1,159 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Highest Bidder Coin - v1</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 800px; }
+      fieldset { margin-bottom: 1.5rem; }
+      label { display: block; margin: 0.25rem 0; }
+      input, button { padding: 0.5rem; }
+      .row { display: flex; gap: 0.5rem; align-items: center; }
+      .status { margin-top: 1rem; font-family: monospace; white-space: pre-wrap; }
+    </style>
+    <script src="https://unpkg.com/@stacks/transactions@7.0.6/dist/index.umd.js"></script>
+    <script src="https://unpkg.com/@stacks/network@7.0.2/dist/index.umd.js"></script>
+    <script src="https://unpkg.com/@stacks/connect@7.7.1/dist/index.umd.js"></script>
+  </head>
+  <body>
+    <h1>Highest Bidder Coin (HBC) – v1</h1>
+    <p>Connect your Stacks wallet, then call contract functions. Works with Clarinet devnet via clarinet integrate.</p>
+
+    <fieldset>
+      <legend>Connection</legend>
+      <div class="row">
+        <label>Contract Address <input id="contractAddress" placeholder="ST..." size="42" /></label>
+        <label>Contract Name <input id="contractName" value="highest-bidder-coin" /></label>
+        <button id="connect">Connect Wallet</button>
+      </div>
+      <div id="whoami"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Admin</legend>
+      <div class="row">
+        <label>Mint to <input id="mintTo" placeholder="ST..." size="42" /></label>
+        <label>Amount <input id="mintAmount" type="number" value="1000000" /></label>
+        <button id="mintBtn">Mint</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Liquidity</legend>
+      <div class="row">
+        <label>Amount <input id="liqAmount" type="number" value="100000" /></label>
+        <button id="depositBtn">Deposit</button>
+        <button id="withdrawBtn">Withdraw</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Betting (commit-reveal)</legend>
+      <div class="row">
+        <label>Amount <input id="betAmount" type="number" value="1000" /></label>
+        <label>Salt (hex32) <input id="betSalt" placeholder="32-byte hex" size="66" /></label>
+      </div>
+      <div class="row">
+        <button id="commitBtn">Commit</button>
+        <button id="revealBtn">Reveal</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Auctions</legend>
+      <div class="row">
+        <label>ID <input id="aucId" type="number" value="1" /></label>
+        <label>Min Bid <input id="minBid" type="number" value="1000" /></label>
+        <label>End Height <input id="endHeight" type="number" value="1000" /></label>
+        <button id="startAuctionBtn">Start</button>
+      </div>
+      <div class="row">
+        <label>Bid ID <input id="bidId" type="number" value="1" /></label>
+        <label>Amount <input id="bidAmount" type="number" value="2000" /></label>
+        <button id="bidBtn">Bid</button>
+      </div>
+      <div class="row">
+        <label>Settle ID <input id="settleId" type="number" value="1" /></label>
+        <button id="settleBtn">Settle</button>
+      </div>
+    </fieldset>
+
+    <pre class="status" id="status"></pre>
+
+    <script>
+      const { openSTXTransfer, showConnect } = window.StacksConnect;
+      const { AnchorMode, PostConditionMode, makeContractCall, standardPrincipalCV, uintCV, bufferCVFromString, contractPrincipalCV, callReadOnlyFunction, broadcastTransaction, cvToJSON, stringAsciiCV, bufferCVFromHex, tupleCV, someCV, noneCV } = window.StacksTransactions;
+      const { StacksMocknet, StacksTestnet } = window.StacksNetwork;
+
+      let userAddress = null;
+      let network = new StacksMocknet();
+
+      const el = (id) => document.getElementById(id);
+      const status = (msg) => { el('status').textContent = (typeof msg === 'string') ? msg : JSON.stringify(msg, null, 2); };
+
+      function getContract() {
+        return { address: el('contractAddress').value.trim(), name: el('contractName').value.trim() };
+      }
+
+      async function connect() {
+        return new Promise((resolve) => {
+          showConnect({
+            userSession: new window.UserSession({ appConfig: new window.AppConfig(['store_write','publish_data']) }),
+            onFinish: () => {
+              const state = window.userSession.loadUserData();
+              userAddress = state.profile.stxAddress.testnet;
+              el('whoami').textContent = `Connected: ${userAddress}`;
+              resolve();
+            },
+          });
+        });
+      }
+
+      async function callPublic(fn, args = []) {
+        const { address, name } = getContract();
+        const tx = await makeContractCall({
+          contractAddress: address,
+          contractName: name,
+          functionName: fn,
+          functionArgs: args,
+          senderKey: undefined,
+          anchorMode: AnchorMode.Any,
+          postConditionMode: PostConditionMode.Deny,
+          network,
+        });
+        const res = await broadcastTransaction(tx, network);
+        status(res);
+        return res;
+      }
+
+      el('connect').onclick = connect;
+      el('mintBtn').onclick = async () => {
+        await callPublic('mint!', [standardPrincipalCV(el('mintTo').value.trim()), uintCV(Number(el('mintAmount').value))]);
+      };
+      el('depositBtn').onclick = async () => {
+        await callPublic('deposit-liquidity', [uintCV(Number(el('liqAmount').value))]);
+      };
+      el('withdrawBtn').onclick = async () => {
+        await callPublic('withdraw-liquidity', [uintCV(Number(el('liqAmount').value))]);
+      };
+      el('commitBtn').onclick = async () => {
+        const saltHex = el('betSalt').value.trim().replace(/^0x/, '');
+        await callPublic('commit-bet', [uintCV(Number(el('betAmount').value)), uintCV(1), bufferCVFromHex(saltHex)]);
+      };
+      el('revealBtn').onclick = async () => {
+        const saltHex = el('betSalt').value.trim().replace(/^0x/, '');
+        await callPublic('reveal-bet', [bufferCVFromHex(saltHex)]);
+      };
+      el('startAuctionBtn').onclick = async () => {
+        await callPublic('start-auction', [uintCV(Number(el('aucId').value)), uintCV(Number(el('minBid').value)), uintCV(Number(el('endHeight').value))]);
+      };
+      el('bidBtn').onclick = async () => {
+        await callPublic('bid', [uintCV(Number(el('bidId').value)), uintCV(Number(el('bidAmount').value))]);
+      };
+      el('settleBtn').onclick = async () => {
+        await callPublic('settle-auction', [uintCV(Number(el('settleId').value))]);
+      };
+    </script>
+  </body>
+</html>
