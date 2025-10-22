@@ -1,0 +1,196 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HBC Dashboard – v2</title>
+    <style>
+      :root { --bg:#0b1020; --fg:#e6eefc; --muted:#8aa0c8; --accent:#4f8cff; }
+      * { box-sizing: border-box; }
+      body { margin:0; background:var(--bg); color:var(--fg); font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans", sans-serif; }
+      header { display:flex; align-items:center; gap:1rem; padding:1rem 1.25rem; border-bottom:1px solid #18203a; position:sticky; top:0; background:var(--bg); }
+      header h1 { font-size: 16px; margin:0; }
+      main { display:grid; grid-template-columns: 320px 1fr; gap: 1rem; padding: 1rem; }
+      nav { border-right:1px solid #18203a; padding-right:1rem; }
+      nav button { display:block; width:100%; text-align:left; padding:0.6rem 0.8rem; background:#0e1530; color:var(--fg); border:1px solid #1a2546; border-radius:8px; margin-bottom:8px; cursor:pointer; }
+      nav button.active { border-color: var(--accent); box-shadow: 0 0 0 2px #4f8cff33 inset; }
+      section.panel { padding: 1rem; background:#0e1530; border:1px solid #1a2546; border-radius:12px; display:none; }
+      section.panel.active { display:block; }
+      .row { display:flex; gap:0.5rem; align-items:center; margin-bottom:0.5rem; }
+      label { width: 140px; color: var(--muted); }
+      input, select { flex:1; background:#0b142d; color:var(--fg); border: 1px solid #223058; padding:0.5rem 0.6rem; border-radius:8px; }
+      button.cta { background:var(--accent); color:white; border:none; padding:0.6rem 1rem; border-radius:8px; cursor:pointer; }
+      .stack { display:flex; flex-direction:column; gap:0.5rem; }
+      .grid { display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem; }
+      .stat { padding:0.75rem; background:#0b142d; border:1px solid #223058; border-radius:10px; }
+      .muted { color: var(--muted); }
+      pre { background:#0b142d; border:1px solid #223058; border-radius:10px; padding:0.75rem; max-height:220px; overflow:auto; }
+      a { color: var(--accent); }
+    </style>
+    <script src="https://unpkg.com/@stacks/transactions@7.0.6/dist/index.umd.js"></script>
+    <script src="https://unpkg.com/@stacks/network@7.0.2/dist/index.umd.js"></script>
+    <script src="https://unpkg.com/@stacks/connect@7.7.1/dist/index.umd.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Highest Bidder Coin – Dashboard</h1>
+      <div style="margin-left:auto" class="row">
+        <span id="whoami" class="muted">Disconnected</span>
+        <button id="connect" class="cta">Connect</button>
+      </div>
+    </header>
+    <main>
+      <nav>
+        <button data-tab="overview" class="active">Overview</button>
+        <button data-tab="liquidity">Liquidity</button>
+        <button data-tab="betting">Betting</button>
+        <button data-tab="auctions">Auctions</button>
+        <button data-tab="settings">Settings</button>
+      </nav>
+      <div>
+        <section id="tab-overview" class="panel active">
+          <div class="grid">
+            <div class="stat">
+              <div class="muted">Your HBC</div>
+              <div id="stat-balance" style="font-size:24px">0</div>
+            </div>
+            <div class="stat">
+              <div class="muted">Your Liquidity</div>
+              <div id="stat-liq" style="font-size:24px">0</div>
+            </div>
+            <div class="stat">
+              <div class="muted">Vault Total</div>
+              <div id="stat-vault" style="font-size:24px">0</div>
+            </div>
+            <div class="stat">
+              <div class="muted">Network</div>
+              <div id="stat-net" style="font-size:24px">Mocknet</div>
+            </div>
+          </div>
+          <div class="stack" style="margin-top:1rem">
+            <button id="refresh" class="cta">Refresh</button>
+            <pre id="log"></pre>
+          </div>
+        </section>
+
+        <section id="tab-liquidity" class="panel">
+          <div class="stack">
+            <div class="row"><label>Amount</label><input id="liq-amount" type="number" value="100000" /></div>
+            <div class="row"><button id="btn-deposit" class="cta">Deposit</button><button id="btn-withdraw" class="cta">Withdraw</button></div>
+          </div>
+        </section>
+
+        <section id="tab-betting" class="panel">
+          <div class="stack">
+            <div class="row"><label>Amount</label><input id="bet-amount" type="number" value="1000" /></div>
+            <div class="row"><label>Salt (hex32)</label><input id="bet-salt" placeholder="32-byte hex" /></div>
+            <div class="row"><button id="btn-commit" class="cta">Commit</button><button id="btn-reveal" class="cta">Reveal</button></div>
+            <div class="muted">Tip: Use a random salt. Reveal one block later.</div>
+          </div>
+        </section>
+
+        <section id="tab-auctions" class="panel">
+          <div class="stack">
+            <div class="row"><label>ID</label><input id="auc-id" type="number" value="1" /></div>
+            <div class="row"><label>Min bid</label><input id="auc-min" type="number" value="1000" /></div>
+            <div class="row"><label>End height</label><input id="auc-end" type="number" value="1000" /></div>
+            <div class="row"><button id="btn-start" class="cta">Start</button></div>
+            <hr />
+            <div class="row"><label>Bid ID</label><input id="bid-id" type="number" value="1" /></div>
+            <div class="row"><label>Amount</label><input id="bid-amt" type="number" value="2000" /></div>
+            <div class="row"><button id="btn-bid" class="cta">Bid</button><button id="btn-settle" class="cta">Settle</button></div>
+          </div>
+        </section>
+
+        <section id="tab-settings" class="panel">
+          <div class="stack">
+            <div class="row"><label>Contract Address</label><input id="addr" placeholder="ST..." /></div>
+            <div class="row"><label>Contract Name</label><input id="name" value="highest-bidder-coin" /></div>
+            <div class="row"><label>Network</label>
+              <select id="net">
+                <option value="mocknet" selected>Mocknet (Clarinet)</option>
+                <option value="testnet">Testnet</option>
+              </select>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const { makeContractCall, broadcastTransaction, AnchorMode, PostConditionMode, standardPrincipalCV, uintCV, bufferCVFromHex } = window.StacksTransactions;
+      const { StacksMocknet, StacksTestnet } = window.StacksNetwork;
+      const { showConnect } = window.StacksConnect;
+
+      const el = (id) => document.getElementById(id);
+      const log = (msg) => { const v = typeof msg === 'string' ? msg : JSON.stringify(msg, null, 2); el('log').textContent = v + "\n" + el('log').textContent; };
+      const tabs = Array.from(document.querySelectorAll('nav button'));
+      const panels = ['overview','liquidity','betting','auctions','settings'];
+
+      let userAddress = null;
+      let network = new StacksMocknet();
+      let contract = { address: '', name: 'highest-bidder-coin' };
+
+      tabs.forEach(btn => btn.onclick = () => {
+        tabs.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        panels.forEach(p => el('tab-'+p).classList.toggle('active', p === btn.dataset.tab));
+      });
+
+      el('connect').onclick = () => showConnect({
+        userSession: new window.UserSession({ appConfig: new window.AppConfig(['store_write','publish_data']) }),
+        onFinish: () => {
+          const state = window.userSession.loadUserData();
+          userAddress = state.profile.stxAddress.testnet;
+          el('whoami').textContent = userAddress;
+          log('Connected '+userAddress);
+        },
+      });
+
+      el('net').onchange = () => {
+        network = el('net').value === 'testnet' ? new StacksTestnet() : new StacksMocknet();
+        el('stat-net').textContent = el('net').value === 'testnet' ? 'Testnet' : 'Mocknet';
+      };
+
+      function setContract() {
+        contract = { address: el('addr').value.trim(), name: el('name').value.trim() };
+      }
+      ['addr','name'].forEach(id => el(id).addEventListener('input', setContract));
+
+      async function callPublic(fn, args=[]) {
+        if (!contract.address) { log('Set contract address in Settings'); return; }
+        const tx = await makeContractCall({ contractAddress: contract.address, contractName: contract.name, functionName: fn, functionArgs: args, senderKey: undefined, anchorMode: AnchorMode.Any, postConditionMode: PostConditionMode.Deny, network });
+        const res = await broadcastTransaction(tx, network);
+        log(res);
+        return res;
+      }
+
+      async function refresh() {
+        if (!contract.address || !userAddress) return log('Set contract and connect wallet.');
+        const call = window.StacksTransactions.callReadOnlyFunction;
+        const u = (n) => Number(n.replace('u',''));
+        const b = await call({ contractAddress: contract.address, contractName: contract.name, functionName: 'get-balance', functionArgs: [standardPrincipalCV(userAddress)], senderAddress: userAddress, network });
+        const l = await call({ contractAddress: contract.address, contractName: contract.name, functionName: 'get-liquidity-of', functionArgs: [standardPrincipalCV(userAddress)], senderAddress: userAddress, network });
+        const v = await call({ contractAddress: contract.address, contractName: contract.name, functionName: 'get-vault-total', functionArgs: [], senderAddress: userAddress, network });
+        el('stat-balance').textContent = u(b.result.replace('(ok ', '').replace(')','')).toLocaleString();
+        el('stat-liq').textContent = u(l.result.replace('(ok ', '').replace(')','')).toLocaleString();
+        el('stat-vault').textContent = u(v.result.replace('(ok ', '').replace(')','')).toLocaleString();
+      }
+
+      el('refresh').onclick = refresh;
+
+      // Liquidity
+      el('btn-deposit').onclick = () => callPublic('deposit-liquidity', [uintCV(Number(el('liq-amount').value))]);
+      el('btn-withdraw').onclick = () => callPublic('withdraw-liquidity', [uintCV(Number(el('liq-amount').value))]);
+
+      // Betting
+      el('btn-commit').onclick = () => callPublic('commit-bet', [uintCV(Number(el('bet-amount').value)), uintCV(1), bufferCVFromHex(el('bet-salt').value.trim().replace(/^0x/,''))]);
+      el('btn-reveal').onclick = () => callPublic('reveal-bet', [bufferCVFromHex(el('bet-salt').value.trim().replace(/^0x/,''))]);
+
+      // Auctions
+      el('btn-start').onclick   = () => callPublic('start-auction', [uintCV(Number(el('auc-id').value)), uintCV(Number(el('auc-min').value)), uintCV(Number(el('auc-end').value))]);
+      el('btn-bid').onclick     = () => callPublic('bid', [uintCV(Number(el('bid-id').value)), uintCV(Number(el('bid-amt').value))]);
+      el('btn-settle').onclick  = () => callPublic('settle-auction', [uintCV(Number(el('bid-id').value))]);
+    </script>
+  </body>
+</html>
